@@ -1,0 +1,1412 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#03101c">
+<title>Advanced Calculator</title>
+<style>
+  :root {
+    --bg: #03101c;
+    --panel: rgba(5, 27, 45, .58);
+    --panel-2: rgba(4, 24, 40, .55);
+    --key: rgba(255, 255, 255, .10);
+    --key-hover: rgba(255, 255, 255, .19);
+    --key-fn: rgba(6, 42, 64, .42);
+    --accent: #45d6ff;
+    --accent-hover: #77e5ff;
+    --accent-ink: #03222e;
+    --danger: #ff9aa7;
+    --text: #f3fbff;
+    --muted: #abc8d9;
+    --display-bg: rgba(2, 12, 22, .62);
+    --radius: 12px;
+    --glass-line: rgba(170, 230, 255, .22);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html { background: var(--bg); }
+
+  body {
+    min-height: 100vh;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    background: var(--bg);
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    color: var(--text);
+    padding: 20px;
+    isolation: isolate;
+  }
+
+  /* ---------- Rotating photo backdrop ---------- */
+  .bg {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    background: #062a42 url("assets/ocean.jpg") center center / cover no-repeat;
+  }
+
+  .bg-img {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    background: #062a42 center center / cover no-repeat;
+    opacity: 0;
+    transition: opacity 1.4s ease;
+    will-change: opacity;
+  }
+
+  .bg-img.active { opacity: 1; }
+
+  .bg::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    background:
+      linear-gradient(180deg,
+        rgba(2, 12, 24, .55) 0%,
+        rgba(2, 14, 26, .22) 30%,
+        rgba(2, 16, 30, .30) 65%,
+        rgba(1, 10, 20, .62) 100%),
+      radial-gradient(130% 100% at 50% 42%, transparent 45%, rgba(0, 8, 16, .52) 100%),
+      rgba(1, 10, 20, .16);
+  }
+
+  .bg::before {
+    content: "";
+    position: absolute;
+    inset: -25%;
+    z-index: 1;
+    background:
+      radial-gradient(38% 45% at 30% 22%, rgba(120, 225, 255, .10), transparent 70%),
+      radial-gradient(30% 40% at 72% 66%, rgba(80, 170, 255, .08), transparent 70%);
+    filter: blur(55px);
+    animation: drift 30s ease-in-out infinite alternate;
+    pointer-events: none;
+  }
+
+  @keyframes drift {
+    from { transform: translate3d(-2%, 0, 0) scale(1); opacity: .5; }
+    to   { transform: translate3d(2%, -2%, 0) scale(1.06); opacity: .85; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .bg::before { animation: none; }
+    .bg-img { transition: none; }
+  }
+
+  /* Fallback for browsers without backdrop blur: keep the panel solid enough to read */
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .app { background: rgba(5, 27, 45, .93); }
+    .display { background: rgba(1, 10, 19, .88); }
+    .history { background: rgba(3, 18, 32, .94); }
+    .history-head { background: rgba(4, 22, 38, .98); }
+  }
+
+  .app {
+    position: relative;
+    width: 100%;
+    max-width: 760px;
+    margin: auto;
+    background: linear-gradient(160deg,
+      rgba(11, 40, 63, .66) 0%,
+      rgba(4, 22, 38, .58) 55%,
+      rgba(3, 18, 32, .64) 100%);
+    border: 1px solid rgba(175, 235, 255, .28);
+    border-radius: 22px;
+    padding: 20px;
+    backdrop-filter: blur(22px) saturate(145%);
+    -webkit-backdrop-filter: blur(22px) saturate(145%);
+    box-shadow:
+      0 32px 80px rgba(0, 6, 14, .60),
+      0 0 70px rgba(45, 190, 235, .12),
+      inset 0 1px 0 rgba(255, 255, 255, .16);
+  }
+
+  .app::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 8%;
+    right: 8%;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(195, 245, 255, .75), transparent);
+    pointer-events: none;
+  }
+
+  /* ---------- Header ---------- */
+  .header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 14px;
+    flex-wrap: wrap;
+  }
+
+  .title {
+    font-size: 18px;
+    font-weight: 600;
+    letter-spacing: .4px;
+    text-shadow: 0 2px 12px rgba(0, 20, 35, .55);
+  }
+
+  .title span {
+    color: #7ce6ff;
+    text-shadow: 0 0 18px rgba(70, 215, 255, .45);
+  }
+
+  .toggles {
+    display: flex;
+    gap: 4px;
+    background: rgba(2, 16, 30, .45);
+    border: 1px solid rgba(150, 220, 255, .16);
+    padding: 4px;
+    border-radius: 11px;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+  }
+
+  .toggle {
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+    padding: 7px 12px;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: background .15s, color .15s, box-shadow .15s;
+  }
+
+  .toggle:hover {
+    color: var(--text);
+    background: rgba(255, 255, 255, .07);
+  }
+
+  .toggle.active {
+    background: linear-gradient(180deg, #66e2ff, #22b6e6);
+    color: var(--accent-ink);
+    box-shadow: 0 4px 16px rgba(40, 190, 240, .40), inset 0 1px 0 rgba(255, 255, 255, .5);
+  }
+
+  /* ---------- Display ---------- */
+  .display {
+    position: relative;
+    background: linear-gradient(180deg, rgba(1, 10, 19, .76), rgba(2, 20, 34, .60));
+    border: 1px solid rgba(120, 210, 255, .22);
+    border-radius: 14px;
+    padding: 16px 18px;
+    margin-bottom: 14px;
+    overflow: hidden;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    box-shadow:
+      inset 0 10px 30px rgba(0, 0, 0, .40),
+      inset 0 1px 0 rgba(160, 230, 255, .12),
+      0 1px 0 rgba(255, 255, 255, .05);
+  }
+
+  .display .flags {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    min-height: 18px;
+    margin-bottom: 8px;
+  }
+
+  .flag {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: .6px;
+    text-transform: uppercase;
+    padding: 2px 7px;
+    border-radius: 5px;
+    background: rgba(70, 215, 255, .16);
+    color: #8feaff;
+    border: 1px solid rgba(90, 220, 255, .42);
+    box-shadow: 0 0 12px rgba(70, 210, 255, .15);
+  }
+
+  .expr {
+    text-align: right;
+    font-family: "Cascadia Code", "Consolas", monospace;
+    font-size: 15px;
+    color: var(--muted);
+    min-height: 22px;
+    word-break: break-all;
+    line-height: 1.4;
+    transition: color .15s;
+  }
+
+  .result {
+    text-align: right;
+    font-family: "Cascadia Code", "Consolas", monospace;
+    font-size: clamp(26px, 6vw, 40px);
+    font-weight: 600;
+    line-height: 1.2;
+    word-break: break-all;
+    margin-top: 4px;
+    color: #f6fdff;
+    text-shadow: 0 0 26px rgba(80, 210, 255, .25);
+  }
+
+  .result.error { color: var(--danger); font-size: 20px; text-shadow: 0 0 20px rgba(255, 90, 110, .30); }
+  .result.muted { color: var(--muted); font-weight: 400; text-shadow: none; }
+
+  /* ---------- Keypad ---------- */
+  .pad {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 8px;
+  }
+
+  .pad.sci { grid-template-columns: repeat(6, 1fr); }
+
+  .key {
+    position: relative;
+    border: 1px solid rgba(180, 235, 255, .20);
+    background: linear-gradient(180deg, rgba(255, 255, 255, .16), rgba(255, 255, 255, .06));
+    color: var(--text);
+    font-size: 15px;
+    font-family: inherit;
+    font-weight: 600;
+    height: 52px;
+    border-radius: 11px;
+    cursor: pointer;
+    user-select: none;
+    transition: background .14s, transform .06s, border-color .14s, box-shadow .14s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 4px;
+    text-shadow: 0 1px 3px rgba(0, 15, 28, .50);
+    box-shadow:
+      0 4px 14px rgba(0, 8, 16, .22),
+      inset 0 1px 0 rgba(255, 255, 255, .20);
+  }
+
+  .key:hover {
+    background: linear-gradient(180deg, rgba(255, 255, 255, .25), rgba(255, 255, 255, .11));
+    border-color: rgba(150, 235, 255, .45);
+    box-shadow:
+      0 6px 18px rgba(0, 10, 20, .28),
+      inset 0 1px 0 rgba(255, 255, 255, .30);
+  }
+
+  .key:active {
+    transform: translateY(1px) scale(.975);
+    box-shadow: 0 2px 8px rgba(0, 8, 16, .30), inset 0 1px 3px rgba(0, 10, 20, .25);
+  }
+
+  .key:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .key.fn {
+    background: linear-gradient(180deg, rgba(12, 55, 80, .55), rgba(5, 33, 52, .50));
+    color: #c7ecff;
+    font-size: 12.5px;
+    font-weight: 500;
+  }
+  .key.fn:hover {
+    background: linear-gradient(180deg, rgba(18, 70, 100, .65), rgba(7, 42, 64, .55));
+    border-color: rgba(140, 230, 255, .40);
+  }
+
+  .key.op { color: #83e8ff; font-size: 17px; }
+
+  .key.eq {
+    background: linear-gradient(180deg, #6ee6ff 0%, #2cc0ed 55%, #12a3ce 100%);
+    border-color: rgba(170, 245, 255, .70);
+    color: var(--accent-ink);
+    font-weight: 800;
+    text-shadow: none;
+    box-shadow:
+      0 8px 26px rgba(35, 190, 240, .45),
+      inset 0 1px 0 rgba(255, 255, 255, .60);
+  }
+  .key.eq:hover {
+    background: linear-gradient(180deg, #8beeff 0%, #45cdf5 55%, #1cb2dc 100%);
+    box-shadow:
+      0 10px 32px rgba(45, 200, 245, .55),
+      inset 0 1px 0 rgba(255, 255, 255, .70);
+  }
+
+  .key.clear { color: var(--danger); }
+  .key.wide { grid-column: span 2; }
+
+  .key sup { font-size: .7em; vertical-align: super; }
+
+  .key[data-active="1"] {
+    border-color: var(--accent);
+    color: #9cf0ff;
+    box-shadow: 0 0 0 1px var(--accent) inset, 0 0 18px rgba(70, 215, 255, .35);
+  }
+
+  /* ---------- History ---------- */
+  .history {
+    margin-top: 14px;
+    background: rgba(3, 18, 32, .58);
+    border: 1px solid rgba(150, 220, 255, .18);
+    border-radius: 14px;
+    max-height: 210px;
+    overflow-y: auto;
+    display: none;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08);
+  }
+  .history.open { display: block; }
+
+  .history::-webkit-scrollbar { width: 8px; }
+  .history::-webkit-scrollbar-track { background: transparent; }
+  .history::-webkit-scrollbar-thumb {
+    background: rgba(120, 215, 255, .30);
+    border-radius: 8px;
+  }
+
+  .history-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 14px;
+    border-bottom: 1px solid rgba(140, 215, 255, .15);
+    position: sticky;
+    top: 0;
+    background: rgba(4, 22, 38, .92);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: .6px;
+    color: var(--muted);
+  }
+
+  .history-head button {
+    background: none;
+    border: none;
+    color: var(--danger);
+    cursor: pointer;
+    font-size: 12px;
+    font-family: inherit;
+  }
+
+  .history-item {
+    padding: 10px 14px;
+    border-bottom: 1px solid rgba(140, 215, 255, .10);
+    cursor: pointer;
+    transition: background .12s;
+  }
+  .history-item:hover { background: rgba(90, 200, 255, .10); }
+  .history-item .h-expr {
+    font-family: "Cascadia Code", "Consolas", monospace;
+    font-size: 12.5px;
+    color: var(--muted);
+    word-break: break-all;
+  }
+  .history-item .h-res {
+    font-family: "Cascadia Code", "Consolas", monospace;
+    font-size: 16px;
+    margin-top: 3px;
+  }
+
+  .history-empty {
+    padding: 18px;
+    text-align: center;
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  .hint {
+    text-align: center;
+    color: rgba(190, 220, 235, .82);
+    font-size: 11.5px;
+    margin-top: 12px;
+    line-height: 1.6;
+    text-shadow: 0 1px 4px rgba(0, 10, 20, .60);
+  }
+
+  .hint code {
+    color: #9feaff;
+    font-family: "Cascadia Code", "Consolas", monospace;
+  }
+
+  kbd {
+    background: rgba(255, 255, 255, .10);
+    border: 1px solid rgba(170, 230, 255, .25);
+    border-bottom-width: 2px;
+    border-radius: 4px;
+    padding: 1px 5px;
+    font-size: 10.5px;
+    font-family: "Cascadia Code", monospace;
+    color: #e8f8ff;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .20);
+  }
+
+  @media (max-width: 620px) {
+    .app { padding: 14px; border-radius: 16px; }
+    .pad { gap: 6px; }
+    .key { height: 46px; font-size: 13.5px; }
+    .key.fn { font-size: 11px; }
+    .title { font-size: 15px; }
+  }
+
+  @media (max-height: 720px) {
+    body { padding: 10px; }
+    .app { padding: 14px; }
+    .display { padding: 10px 14px; margin-bottom: 10px; }
+    .display .flags { margin-bottom: 4px; }
+    .result { font-size: clamp(22px, 5vw, 30px); }
+    .key { height: 42px; }
+  }
+</style>
+</head>
+<body>
+<div class="bg" aria-hidden="true">
+  <div class="bg-img" id="bgA"></div>
+  <div class="bg-img" id="bgB"></div>
+</div>
+<div class="app">
+  <div class="header">
+    <div class="title">Advanced <span>Calculator</span></div>
+    <div class="toggles">
+      <button class="toggle active" id="modeBasic">Basic</button>
+      <button class="toggle" id="modeSci">Scientific</button>
+      <button class="toggle" id="modeHist">History</button>
+    </div>
+  </div>
+
+  <div class="display">
+    <div class="flags" id="flags"></div>
+    <div class="expr" id="expr">&nbsp;</div>
+    <div class="result muted" id="result">0</div>
+  </div>
+
+  <div class="pad" id="pad"></div>
+
+  <div class="history" id="history">
+    <div class="history-head">
+      <span>History</span>
+      <button id="clearHistory">Clear all</button>
+    </div>
+    <div id="historyList"></div>
+  </div>
+
+  <div class="hint">
+    Type directly · <kbd>Enter</kbd> evaluate · <kbd>Esc</kbd> clear · <kbd>Backspace</kbd> delete
+    <br>Supports <code>sin cos tan asin acos atan sinh cosh tanh log ln sqrt cbrt abs exp</code>, <code>^</code>, <code>!</code>, <code>π</code>, <code>e</code>, constants <code>ans</code>, and memory keys.
+  </div>
+</div>
+
+<script>
+(() => {
+  "use strict";
+
+  /* ============================================================
+     STATE
+     ============================================================ */
+  const state = {
+    expr: "",
+    result: "0",
+    memory: 0,
+    ans: 0,
+    deg: true,      // angle mode
+    second: false,  // 2nd function layer
+    error: false,
+    history: [],
+  };
+
+  const $ = (id) => document.getElementById(id);
+  const exprEl = $("expr");
+  const resultEl = $("result");
+  const flagsEl = $("flags");
+  const padEl = $("pad");
+  const historyEl = $("history");
+  const historyListEl = $("historyList");
+
+  /* ============================================================
+     ROTATING BACKGROUNDS
+     ============================================================ */
+  const BACKGROUNDS = [
+    "1759660476.png",
+    "1759951975.png",
+    "1759952266.png",
+    "1759952391.png",
+    "1760041470.png",
+    "20548957_6302751.jpg",
+    "25232841_7082184.jpg",
+    "8x - Dora the explorer as an adult cool full body .png",
+    "97ae7a00-56ed-4678-a84c-034cdea40d36.png",
+    "b761a012-c298-455a-a61b-1c64ca334881.png",
+    "cD2Ps8yx.jpg",
+    "ChatGPT Image Oct 9, 2025, 08_45_52 PM.png",
+    "Default_design_tshirt_graphic_cute_cartoon_Luffy_full_white_1_a3cd0f7c-cad2-475d-83be-8f71b9f9bbf6_1.jpg",
+    "Default_very_details_astronaut_lost_in_galaxy_background_Tshir_0_11794a0f-1f04-40f9-a705-ace35877149f_1 (1).jpg",
+    "Default_very_details_galaxy_inside_a_cup_of_coffee_white_backg_0_9c490bf4-fbeb-4dea-aac6-8253b4fdbd2d_1 (1).jpg",
+    "DreamShaper_v7_Fantasy_technicolor_dream_world_playful_mystica_0.jpg",
+    "earth-globe-on-white-background-vector-17935043 (1).jpg",
+    "Gemini_Generated_Image_b9ge5fb9ge5fb9ge.png",
+    "Gemini_Generated_Image_bgmbrqbgmbrqbgmb.png",
+    "Gemini_Generated_Image_bjv34mbjv34mbjv3.png",
+    "Gemini_Generated_Image_g39kb3g39kb3g39k.png",
+    "Gemini_Generated_Image_hs2l5ehs2l5ehs2l.png",
+    "Gemini_Generated_Image_ivnt7jivnt7jivnt.png",
+    "Gemini_Generated_Image_mtfiv3mtfiv3mtfi.png",
+    "Gemini_Generated_Image_pt428jpt428jpt42 (1).png",
+    "Gemini_Generated_Image_pt428jpt428jpt42 (2).png",
+    "Gemini_Generated_Image_pt428jpt428jpt42.png",
+    "Gemini_Generated_Image_unw231unw231unw2.png",
+    "Gemini_Generated_Image_x9lgvix9lgvix9lg.png",
+    "h6suGTSe.jpg",
+    "leaf-1482948.jpg",
+    "Leonardo_Diffusion_bw_outline_art_for_adult_coloring_book_page_0 - 2023-08-29T195439.771.jpg",
+    "Leonardo_Diffusion_bw_outline_art_for_adult_coloring_book_page_0 (40).jpg",
+    "Leonardo_Diffusion_bw_outline_art_for_adult_coloring_book_page_0 (83).jpg",
+    "Leonardo_Diffusion_bw_outline_art_for_kids_coloring_book_page_0.jpg",
+    "Leonardo_Diffusion_bw_outline_art_for_kids_coloring_book_page_1.jpg",
+    "Lucid_Realism_Using_the_above_image_as_a_reference_image_creat_2.jpg",
+    "money.jpg",
+    "ocean.jpg",
+    "pexels-karolina-grabowska-4207905.jpg",
+    "pexels-karolina-grabowska-4207909.jpg",
+    "pexels-pixabay-264537.jpg",
+    "Snapinsta.app_343135925_134011186238691_6292296470301537929_n_1080.jpg",
+    "Snapinsta.app_363494720_1713432269177039_7559897038314182042_n_1080.jpg",
+    "Snapinsta.app_461251449_18097975435458138_2946522522310356809_n_1080.jpg",
+    "Snapinsta.app_461255891_18097975447458138_6624412309238018482_n_1080.jpg",
+    "Untitled.png",
+    "vector-detailed-map-of-africa-continent-in-black-silhouette.jpg",
+    "vector-detailed-map-of-africa-continent-in-black-silhouette-svg (1)-svg.jpg",
+    "vector-detailed-map-of-africa-continent-in-black-silhouette-svg.jpg",
+    "vector-detailed-map-of-africa-continent-in-black-silhouette-svg-svg.jpg",
+    "Whisk_194586d98d24ff69ce04db223204d509dr - Copy.jpeg",
+    "Whisk_194586d98d24ff69ce04db223204d509dr.jpeg",
+    "yu-hosoi-qplKfNIP_5g-unsplash.jpg",
+  ];
+  const BACKGROUND_INTERVAL = 10000; // 10 seconds
+
+  const bgLayers = [$("bgA"), $("bgB")];
+  const bgCache = new Map();
+  let bgFront = 0;
+  let bgCurrent = -1;
+  let bgNext = -1;
+  let bgTimer = null;
+  let bgToken = 0;
+
+  function bgUrl(file) {
+    return "assets/" + encodeURIComponent(file);
+  }
+
+  function bgPreload(index) {
+    const file = BACKGROUNDS[index];
+    if (!bgCache.has(file)) {
+      const img = new Image();
+      img.decoding = "async";
+      img.src = bgUrl(file);
+      bgCache.set(file, img);
+    }
+    return bgCache.get(file);
+  }
+
+  function pickBackground() {
+    if (BACKGROUNDS.length < 2) return 0;
+    let index;
+    do {
+      index = Math.floor(Math.random() * BACKGROUNDS.length);
+    } while (index === bgCurrent);
+    return index;
+  }
+
+  function paintBackground(index) {
+    const file = BACKGROUNDS[index];
+    const img = bgPreload(index);
+    const token = ++bgToken;
+
+    const schedule = (delay) => {
+      clearTimeout(bgTimer);
+      const target = bgNext;
+      bgTimer = setTimeout(() => paintBackground(target), delay);
+    };
+
+    const reveal = () => {
+      if (token !== bgToken) return;
+
+      // Paint the hidden layer first, then fade it in over the old one.
+      const layer = bgLayers[1 - bgFront];
+      layer.style.backgroundImage = `url("${bgUrl(file)}")`;
+      bgLayers[bgFront].classList.remove("active");
+      layer.classList.add("active");
+      bgFront = 1 - bgFront;
+      bgCurrent = index;
+
+      bgNext = pickBackground();
+      bgPreload(bgNext);
+      schedule(BACKGROUND_INTERVAL);
+    };
+
+    const retry = () => {
+      if (token !== bgToken) return;
+      bgNext = pickBackground();
+      bgPreload(bgNext);
+      schedule(1000);
+    };
+
+    if (img.complete && img.naturalWidth > 0) {
+      reveal();
+    } else if (img.complete) {
+      retry();
+    } else {
+      img.addEventListener("load", reveal, { once: true });
+      img.addEventListener("error", retry, { once: true });
+    }
+  }
+
+  function initBackgrounds() {
+    bgCurrent = Math.floor(Math.random() * BACKGROUNDS.length);
+    paintBackground(bgCurrent);
+  }
+
+  /* ============================================================
+     KEY DEFINITIONS
+     ============================================================ */
+  const basicLayout = [
+    ["MC", "MR", "M+", "M-", "MS"],
+    ["C",  "(",  ")",  "%",  "⌫"],
+    ["7",  "8",  "9",  "÷",  "√"],
+    ["4",  "5",  "6",  "×",  "x²"],
+    ["1",  "2",  "3",  "−",  "1/x"],
+    ["0",  ".",  "±",  "+",  "="],
+  ];
+
+  // Scientific layout: 6 columns
+  const sciLayout = [
+    ["2nd", "sin", "cos", "tan", "ln", "C"],
+    ["asin", "acos", "atan", "log", "exp", "⌫"],
+    ["x²", "x³", "xʸ", "√", "∛", "("],
+    ["π", "e", "n!", "1/x", "|x|", ")"],
+    ["MC", "MR", "M+", "M-", "MS", "%"],
+    ["7", "8", "9", "÷", "EE", "^"],
+    ["4", "5", "6", "×", "+", "−"],
+    ["1", "2", "3", "0", ".", "="],
+  ];
+
+  // 2nd-layer overrides
+  const secondMap = {
+    "sin": "sinh", "cos": "cosh", "tan": "tanh",
+    "ln": "eˣ", "log": "10ˣ",
+  };
+
+  // symbol -> insert text / action
+  const actions = {
+    // numbers & basic ops
+    "0": () => insert("0"), "1": () => insert("1"), "2": () => insert("2"),
+    "3": () => insert("3"), "4": () => insert("4"), "5": () => insert("5"),
+    "6": () => insert("6"), "7": () => insert("7"), "8": () => insert("8"),
+    "9": () => insert("9"), ".": () => insert("."),
+    "+": () => insert("+"), "−": () => insert("-"), "×": () => insert("*"),
+    "÷": () => insert("/"), "%": () => insert("%"),
+    "(": () => insert("("), ")": () => insert(")"),
+    "^": () => insert("^"),
+    "xʸ": () => insert("^"), "EE": () => insert("e"),
+
+    // scientific
+    "π": () => insert("pi"), "e": () => insert("e"), "x²": () => insert("^2"),
+    "x³": () => insert("^3"), "√": () => insert("sqrt("), "∛": () => insert("cbrt("),
+    "n!": () => insert("!"), "|x|": () => insert("abs("),
+    "sin": () => insert("sin("), "cos": () => insert("cos("), "tan": () => insert("tan("),
+    "asin": () => insert("asin("), "acos": () => insert("acos("), "atan": () => insert("atan("),
+    "sinh": () => insert("sinh("), "cosh": () => insert("cosh("), "tanh": () => insert("tanh("),
+    "ln": () => insert("ln("), "log": () => insert("log("),
+    "eˣ": () => insert("exp("), "10ˣ": () => insert("10^("),
+    "1/x": () => wrapLast("1/("),
+
+    // memory (return true = skip live preview so the flash message stays visible)
+    "MC": () => { state.memory = 0; flash("Memory cleared"); return true; },
+    "MR": () => insert(String(state.memory)),
+    "MS": () => { state.memory = Number(state.ans) || 0; flash("Memory = " + state.memory); return true; },
+    "M+": () => { state.memory += Number(state.ans) || 0; flash("Memory = " + state.memory); return true; },
+    "M-": () => { state.memory -= Number(state.ans) || 0; flash("Memory = " + state.memory); return true; },
+
+    // flow
+    "±": negate,
+    "C": clearAll,
+    "⌫": backspace,
+    "=": evaluate,
+    "2nd": () => {
+      state.second = !state.second;
+      renderPad();
+      renderDisplay();
+      return true;
+    },
+  };
+
+  /* ============================================================
+     TOKENIZER + PARSER (recursive descent)
+     ============================================================ */
+  const FUNCS = {
+    sin: Math.sin, cos: Math.cos, tan: Math.tan,
+    asin: Math.asin, acos: Math.acos, atan: Math.atan,
+    sinh: Math.sinh, cosh: Math.cosh, tanh: Math.tanh,
+    asinh: Math.asinh, acosh: Math.acosh, atanh: Math.atanh,
+    ln: Math.log,
+    log: Math.log10,
+    sqrt: Math.sqrt,
+    cbrt: Math.cbrt,
+    abs: Math.abs,
+    exp: Math.exp,
+    round: Math.round,
+    floor: Math.floor,
+    ceil: Math.ceil,
+  };
+
+  const TRIG = new Set(["sin", "cos", "tan", "asin", "acos", "atan"]);
+
+  function tokenize(src) {
+    const tokens = [];
+    let i = 0;
+    const s = src.replace(/\s+/g, "");
+
+    while (i < s.length) {
+      const c = s[i];
+
+      // numbers
+      if (/[0-9.]/.test(c)) {
+        let num = "";
+        while (i < s.length && /[0-9.eE]/.test(s[i])) {
+          // allow 1e-5 / 1E+3 style exponent
+          if ((s[i] === "e" || s[i] === "E") && /[0-9]/.test(s[i + 1] || "")) {
+            num += "e";
+            i++;
+            if (s[i] === "+" || s[i] === "-") { num += s[i]; i++; }
+            continue;
+          }
+          if ((s[i] === "e" || s[i] === "E")) break; // 'e' constant follows, not exponent
+          num += s[i];
+          i++;
+        }
+        tokens.push({ t: "num", v: parseFloat(num) });
+        continue;
+      }
+
+      // constants / names
+      if (/[a-zA-Z_]/.test(c)) {
+        let name = "";
+        while (i < s.length && /[a-zA-Z0-9_]/.test(s[i])) { name += s[i]; i++; }
+        const lower = name.toLowerCase();
+        if (lower === "pi") tokens.push({ t: "num", v: Math.PI });
+        else if (lower === "e") tokens.push({ t: "num", v: Math.E });
+        else if (lower === "ans") tokens.push({ t: "num", v: state.ans });
+        else if (lower === "tau") tokens.push({ t: "num", v: Math.PI * 2 });
+        else if (lower === "rand") tokens.push({ t: "num", v: Math.random() });
+        else tokens.push({ t: "name", v: lower });
+        continue;
+      }
+
+      // operators
+      if ("+-*/%^!(),".includes(c)) {
+        tokens.push({ t: "op", v: c });
+        i++;
+        continue;
+      }
+
+      if (c === "×") { tokens.push({ t: "op", v: "*" }); i++; continue; }
+      if (c === "÷") { tokens.push({ t: "op", v: "/" }); i++; continue; }
+      if (c === "−") { tokens.push({ t: "op", v: "-" }); i++; continue; }
+      if (c === "π") { tokens.push({ t: "num", v: Math.PI }); i++; continue; }
+      if (c === "√") { tokens.push({ t: "name", v: "sqrt" }); i++; continue; }
+      if (c === "∛") { tokens.push({ t: "name", v: "cbrt" }); i++; continue; }
+
+      throw new Error("Unknown character: " + c);
+    }
+
+    // implicit multiplication: 2pi, 2(3), )( etc.
+    const out = [];
+    for (let k = 0; k < tokens.length; k++) {
+      const tok = tokens[k];
+      if (k === 0) { out.push(tok); continue; }
+      const prev = out[out.length - 1];
+      const prevEnds = prev.t === "num" ||
+        (prev.t === "op" && prev.v === ")") ||
+        (prev.t === "op" && prev.v === "!") ||
+        (prev.t === "op" && prev.v === "%");
+      const curStarts = tok.t === "num" || tok.t === "name" ||
+        (tok.t === "op" && tok.v === "(");
+      if (prevEnds && curStarts) out.push({ t: "op", v: "*" });
+      out.push(tok);
+    }
+    return out;
+  }
+
+  function evaluateExpression(src) {
+    const tokens = tokenize(src);
+    let pos = 0;
+
+    const peek = () => tokens[pos];
+    const eat = (v) => {
+      const t = tokens[pos];
+      if (!t) return false;
+      if (v === undefined) { pos++; return t; }
+      if (t.t === "op" && t.v === v) { pos++; return true; }
+      return false;
+    };
+    const expect = (v) => {
+      if (!eat(v)) throw new Error("Expected '" + v + "'");
+    };
+
+    function parseExpr() {
+      let left = parseTerm();
+      while (peek() && peek().t === "op" && (peek().v === "+" || peek().v === "-")) {
+        const op = eat().v;
+        const right = parseTerm();
+        left = op === "+" ? left + right : left - right;
+      }
+      return left;
+    }
+
+    function parseTerm() {
+      let left = parseUnary();
+      while (peek() && peek().t === "op" && (peek().v === "*" || peek().v === "/")) {
+        const op = eat().v;
+        const right = parseUnary();
+        if (op === "*") left *= right;
+        else {
+          if (right === 0) throw new Error("Division by zero");
+          left /= right;
+        }
+      }
+      return left;
+    }
+
+    function parseUnary() {
+      if (peek() && peek().t === "op" && (peek().v === "-" || peek().v === "+")) {
+        const op = eat().v;
+        const val = parseUnary();
+        return op === "-" ? -val : val;
+      }
+      return parsePower();
+    }
+
+    function parsePower() {
+      let base = parsePostfix();
+      if (peek() && peek().t === "op" && peek().v === "^") {
+        eat("^");
+        const exp = parseUnary(); // right-assoc, allows negative exponent
+        base = Math.pow(base, exp);
+        if (!isFinite(base)) throw new Error("Invalid power");
+      }
+      return base;
+    }
+
+    function parsePostfix() {
+      let val = parseAtom();
+      while (peek() && peek().t === "op" && (peek().v === "!" || peek().v === "%")) {
+        const op = eat().v;
+        if (op === "!") val = factorial(val);
+        else val = val / 100; // postfix percent
+      }
+      return val;
+    }
+
+    function parseAtom() {
+      const tok = peek();
+      if (!tok) throw new Error("Unexpected end of expression");
+
+      if (tok.t === "num") { eat(); return tok.v; }
+
+      if (tok.t === "name") {
+        const name = eat().v;
+        if (name === "pi") return Math.PI;
+        if (name === "e") return Math.E;
+
+        if (FUNCS[name]) {
+          let arg;
+          if (peek() && peek().t === "op" && peek().v === "(") {
+            eat("(");
+            if (peek() && peek().t === "op" && peek().v === ")") {
+              throw new Error("Empty parentheses");
+            }
+            arg = parseExpr();
+            expect(")");
+          } else {
+            // allow sin30 style
+            arg = parsePostfix();
+          }
+          return applyFunc(name, arg);
+        }
+        throw new Error("Unknown function: " + name);
+      }
+
+      if (tok.t === "op" && tok.v === "(") {
+        eat("(");
+        const v = parseExpr();
+        expect(")");
+        return v;
+      }
+
+      throw new Error("Unexpected token: " + tok.v);
+    }
+
+    const result = parseExpr();
+    if (pos < tokens.length) throw new Error("Unexpected trailing input");
+    return result;
+  }
+
+  // cos(90°) etc. should be exactly 0, but 90° in radians is π/2, which
+  // can't be represented exactly in floating point, so Math.cos returns a
+  // tiny value like 6.12e-17. Snap that noise to 0 for trig results.
+  const TRIG_EPS = 1e-14;
+  function cleanTrig(v) {
+    return Math.abs(v) < TRIG_EPS ? 0 : v;
+  }
+
+  function trigDegrees(name, deg) {
+    // Reduce to [0, 360) so quarter turns are exact and large angles stay precise
+    const a = ((deg % 360) + 360) % 360;
+    if (a % 90 === 0) {
+      const q = a / 90;
+      if (name === "tan") {
+        if (q % 2 === 1) throw new Error("Undefined");
+        return 0;
+      }
+      return (name === "sin" ? [0, 1, 0, -1] : [1, 0, -1, 0])[q];
+    }
+    return cleanTrig(FUNCS[name]((a * Math.PI) / 180));
+  }
+
+  function applyFunc(name, arg) {
+    if (TRIG.has(name)) {
+      if (state.deg) {
+        if (name.startsWith("a")) {
+          // inverse trig: result in degrees
+          const r = FUNCS[name](arg);
+          if (isNaN(r)) throw new Error("Outside domain");
+          return (r * 180) / Math.PI;
+        }
+        return trigDegrees(name, arg);
+      }
+      const r = FUNCS[name](arg);
+      if (isNaN(r)) throw new Error("Outside domain");
+      return cleanTrig(r);
+    }
+    const r = FUNCS[name](arg);
+    if (isNaN(r)) throw new Error("Math error");
+    return r;
+  }
+
+  function factorial(n) {
+    if (n < 0 || !Number.isInteger(n)) {
+      // gamma for non-integers
+      if (!Number.isInteger(n) && n >= 0) return gamma(n + 1);
+      throw new Error("Invalid factorial");
+    }
+    if (n > 170) throw new Error("Number too large");
+    let r = 1;
+    for (let i = 2; i <= n; i++) r *= i;
+    return r;
+  }
+
+  // Lanczos approximation
+  function gamma(z) {
+    const g = 7;
+    const c = [
+      0.99999999999980993, 676.5203681218851, -1259.1392167224028,
+      771.32342877765313, -176.61502916214059, 12.507343278686905,
+      -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7,
+    ];
+    if (z < 0.5) return Math.PI / (Math.sin(Math.PI * z) * gamma(1 - z));
+    z -= 1;
+    let x = c[0];
+    for (let i = 1; i < g + 2; i++) x += c[i] / (z + i);
+    const t = z + g + 0.5;
+    return Math.sqrt(2 * Math.PI) * Math.pow(t, z + 0.5) * Math.exp(-t) * x;
+  }
+
+  /* ============================================================
+     FORMATTING
+     ============================================================ */
+  function format(n) {
+    if (!isFinite(n)) return n > 0 ? "∞" : (n < 0 ? "−∞" : "NaN");
+    if (Number.isNaN(n)) return "NaN";
+    if (n === 0) return "0";
+
+    const abs = Math.abs(n);
+    // Very large/small -> exponential
+    if (abs >= 1e12 || abs < 1e-9) {
+      return n.toExponential(6).replace(/\.?0+e/, "e").replace("e+", "e");
+    }
+
+    // Round floating point noise to 12 significant digits
+    let s = Number(n.toPrecision(12)).toString();
+    if (s.includes("e")) return s;
+
+    // add thousands separators to integer part
+    const neg = s.startsWith("-");
+    if (neg) s = s.slice(1);
+    const [int, dec] = s.split(".");
+    const grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    return (neg ? "−" : "") + grouped + (dec ? "." + dec : "");
+  }
+
+  /* ============================================================
+     EDITING HELPERS
+     ============================================================ */
+  function insert(text) {
+    if (state.error) { state.expr = ""; state.error = false; }
+    state.expr += text;
+    state.result = "0";
+    render();
+  }
+
+  // Wrap the last number/expression in a function, e.g. 1/x for current value
+  function wrapLast(prefix) {
+    if (!state.expr) {
+      state.expr = prefix;
+    } else {
+      // if expr is a plain number, wrap it; else wrap whole thing
+      const m = state.expr.match(/(\d+\.?\d*|\([^()]*\))$/);
+      if (m) {
+        state.expr = state.expr.slice(0, -m[0].length) + prefix + m[0] + ")";
+      } else {
+        state.expr = prefix + state.expr + ")";
+      }
+    }
+    render();
+  }
+
+  function negate() {
+    if (!state.expr) { state.expr = "-"; }
+    else if (state.expr.startsWith("-(") && state.expr.endsWith(")")) {
+      state.expr = state.expr.slice(2, -1);
+    } else {
+      state.expr = "-(" + state.expr + ")";
+    }
+    render();
+  }
+
+  function backspace() {
+    if (state.error) { clearAll(); return; }
+    // remove whole function name if possible
+    const funcMatch = state.expr.match(/([a-zA-Z]+\(?)$/);
+    if (funcMatch) {
+      state.expr = state.expr.slice(0, -funcMatch[1].length);
+    } else {
+      state.expr = state.expr.slice(0, -1);
+    }
+    if (state.expr === "") state.result = "0";
+    render();
+  }
+
+  function clearAll() {
+    state.expr = "";
+    state.result = "0";
+    state.error = false;
+    resultEl.classList.remove("error");
+    render();
+  }
+
+  /* ============================================================
+     EVALUATE
+     ============================================================ */
+  let liveTimer = null;
+
+  function evaluate() {
+    const raw = state.expr.trim();
+    if (!raw) return;
+
+    // auto-close unbalanced parens
+    let src = raw;
+    const opens = (src.match(/\(/g) || []).length;
+    const closes = (src.match(/\)/g) || []).length;
+    if (opens > closes) src += ")".repeat(opens - closes);
+
+    try {
+      const value = evaluateExpression(src);
+      if (!isFinite(value) && !Number.isNaN(value)) {
+        throw new Error("Result is too large");
+      }
+      if (Number.isNaN(value)) throw new Error("Not a number");
+
+      const num = Number(value.toPrecision(12));
+      state.ans = num;
+      state.result = format(num);
+      state.error = false;
+
+      pushHistory(src, format(num));
+      state.expr = "";
+      render();
+    } catch (err) {
+      state.error = true;
+      state.result = err.message || "Error";
+      render();
+    }
+  }
+
+  function preview() {
+    const raw = state.expr.trim();
+    if (!raw) { state.result = "0"; return; }
+    let src = raw;
+    const opens = (src.match(/\(/g) || []).length;
+    const closes = (src.match(/\)/g) || []).length;
+    if (opens > closes) src += ")".repeat(opens - closes);
+    try {
+      const v = evaluateExpression(src);
+      if (Number.isNaN(v) || !isFinite(v)) { state.result = "…"; return; }
+      state.result = format(Number(v.toPrecision(12)));
+    } catch {
+      state.result = "…";
+    }
+  }
+
+  /* ============================================================
+     HISTORY
+     ============================================================ */
+  function pushHistory(exprText, resultText) {
+    state.history.unshift({ expr: exprText, result: resultText });
+    if (state.history.length > 50) state.history.pop();
+    try {
+      localStorage.setItem("calc-history", JSON.stringify(state.history));
+    } catch {}
+    renderHistory();
+  }
+
+  function loadHistory() {
+    try {
+      const raw = localStorage.getItem("calc-history");
+      if (raw) state.history = JSON.parse(raw) || [];
+    } catch { state.history = []; }
+  }
+
+  function renderHistory() {
+    if (!state.history.length) {
+      historyListEl.innerHTML = '<div class="history-empty">No calculations yet.</div>';
+      return;
+    }
+    historyListEl.innerHTML = state.history.map((h, i) => `
+      <div class="history-item" data-i="${i}">
+        <div class="h-expr">${escapeHtml(h.expr)}</div>
+        <div class="h-res">= ${escapeHtml(h.result)}</div>
+      </div>
+    `).join("");
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, (c) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+    }[c]));
+  }
+
+  /* ============================================================
+     RENDER
+     ============================================================ */
+  function currentLayout() {
+    return state.mode === "sci" ? sciLayout : basicLayout;
+  }
+
+  function keyLabel(raw) {
+    if (state.second && secondMap[raw]) return secondMap[raw];
+    return raw;
+  }
+
+  function renderPad() {
+    const layout = currentLayout();
+    padEl.classList.toggle("sci", state.mode === "sci");
+
+    padEl.innerHTML = layout.flat().map((raw) => {
+      const label = keyLabel(raw);
+      const cls = keyClass(raw, label);
+      return `<button class="key ${cls}" data-key="${escapeHtml(raw)}" data-active="${raw === "2nd" && state.second ? 1 : 0}">${formatLabel(label)}</button>`;
+    }).join("");
+  }
+
+  function keyClass(raw, label) {
+    const cls = [];
+    if (raw === "=") cls.push("eq");
+    if (raw === "C" || raw === "⌫") cls.push("clear");
+    if (["2nd", "MC", "MR", "M+", "M-", "MS", "EE", "π", "e"].includes(raw)) cls.push("fn");
+    if (["+", "−", "×", "÷", "%"].includes(raw)) cls.push("op");
+    if (raw === "0" ) cls.push("");
+    // full-width keys on basic? keep simple
+    return cls.join(" ");
+  }
+
+  function formatLabel(label) {
+    const map = {
+      "x²": "x<sup>2</sup>",
+      "x³": "x<sup>3</sup>",
+      "xʸ": "x<sup>y</sup>",
+      "eˣ": "e<sup>x</sup>",
+      "10ˣ": "10<sup>x</sup>",
+      "1/x": "1/x",
+      "±": "±",
+    };
+    return map[label] ?? escapeHtml(label);
+  }
+
+  function renderDisplay() {
+    // expression
+    exprEl.textContent = state.expr ? pretty(state.expr) : "\u00A0";
+
+    // result
+    resultEl.textContent = state.result;
+    resultEl.classList.toggle("error", state.error);
+    resultEl.classList.toggle("muted", !state.expr && !state.error && state.result === "0");
+
+    // flags
+    const flags = [];
+    if (state.deg) flags.push("DEG"); else flags.push("RAD");
+    if (state.second) flags.push("2ND");
+    if (state.memory !== 0) flags.push("M");
+    flagsEl.innerHTML = flags.map(f => `<span class="flag">${f}</span>`).join("");
+  }
+
+  // make the typed expression look nicer (symbols, superscripts)
+  function pretty(s) {
+    return s
+      .replace(/\*/g, "×")
+      .replace(/\//g, "÷")
+      .replace(/\^2(?!\d)/g, "²")
+      .replace(/\^3(?!\d)/g, "³")
+      .replace(/\^/g, "^")
+      .replace(/\bpi\b/g, "π")
+      .replace(/\bsqrt\(/g, "√(")
+      .replace(/\bcbrt\(/g, "∛(")
+      .replace(/-/g, "−");
+  }
+
+  function render() {
+    renderDisplay();
+  }
+
+  /* ============================================================
+     EVENTS
+     ============================================================ */
+  state.mode = "basic";
+
+  padEl.addEventListener("click", (e) => {
+    const btn = e.target.closest(".key");
+    if (!btn) return;
+    const key = btn.dataset.key;
+    handleKey(key);
+  });
+
+  historyListEl.addEventListener("click", (e) => {
+    const item = e.target.closest(".history-item");
+    if (!item) return;
+    const h = state.history[Number(item.dataset.i)];
+    if (!h) return;
+    state.expr = h.result.replace(/[−,]/g, (m) => m === "−" ? "-" : "");
+    render();
+    switchMode("basic");
+  });
+
+  $("clearHistory").addEventListener("click", () => {
+    state.history = [];
+    try { localStorage.removeItem("calc-history"); } catch {}
+    renderHistory();
+  });
+
+  $("modeBasic").addEventListener("click", () => switchMode("basic"));
+  $("modeSci").addEventListener("click", () => switchMode("sci"));
+  $("modeHist").addEventListener("click", () => {
+    const open = historyEl.classList.toggle("open");
+    $("modeHist").classList.toggle("active", open);
+    if (open && state.mode === "sci") { /* keep sci */ }
+  });
+
+  function switchMode(mode) {
+    state.mode = mode;
+    $("modeBasic").classList.toggle("active", mode === "basic");
+    $("modeSci").classList.toggle("active", mode === "sci");
+    renderPad();
+  }
+
+  function handleKey(key) {
+    // resolve 2nd layer
+    let actual = key;
+    if (state.second && secondMap[key]) {
+      actual = secondMap[key];
+    }
+
+    let skipPreview = false;
+    const handler = actions[actual] || actions[key];
+    if (handler) {
+      skipPreview = handler() === true;
+    } else {
+      insert(actual);
+    }
+
+    // reset 2nd after use (except toggling itself)
+    if (actual !== "2nd" && state.second) {
+      state.second = false;
+      renderPad();
+      renderDisplay();
+    }
+
+    if (!skipPreview) livePreview();
+  }
+
+  function livePreview() {
+    clearTimeout(liveTimer);
+    liveTimer = setTimeout(() => {
+      if (state.error) return;
+      if (!state.expr) {
+        if (!state.result || state.result === "…") state.result = "0";
+        renderDisplay();
+        return;
+      }
+      preview();
+      renderDisplay();
+    }, 120);
+  }
+
+  function flash(msg) {
+    state.result = msg;
+    renderDisplay();
+    setTimeout(() => {
+      if (state.result === msg) {
+        state.result = state.ans ? format(state.ans) : "0";
+        renderDisplay();
+      }
+    }, 1200);
+  }
+
+  /* ---------- Keyboard ---------- */
+  document.addEventListener("keydown", (e) => {
+    const k = e.key;
+
+    if (/^[0-9]$/.test(k)) { handleKey(k); e.preventDefault(); return; }
+    if (k === ".") { handleKey("."); e.preventDefault(); return; }
+    if (k === "+") { handleKey("+"); e.preventDefault(); return; }
+    if (k === "-") { handleKey("−"); e.preventDefault(); return; }
+    if (k === "*") { handleKey("×"); e.preventDefault(); return; }
+    if (k === "/") { handleKey("÷"); e.preventDefault(); return; }
+    if (k === "%") { handleKey("%"); e.preventDefault(); return; }
+    if (k === "(" || k === ")") { insert(k); e.preventDefault(); return; }
+    if (k === "^") { insert("^"); e.preventDefault(); return; }
+    if (k === "!") { insert("!"); e.preventDefault(); return; }
+    if (k === "Enter" || k === "=") { evaluate(); e.preventDefault(); return; }
+    if (k === "Backspace") { backspace(); e.preventDefault(); return; }
+    if (k === "Escape") { clearAll(); e.preventDefault(); return; }
+    if (k === "Delete") { clearAll(); e.preventDefault(); return; }
+    if (k === "p" || k === "P") { insert("pi"); e.preventDefault(); return; }
+    if (k === "e" || k === "E") { insert("e"); e.preventDefault(); return; }
+  });
+
+  /* ============================================================
+     INIT
+     ============================================================ */
+  loadHistory();
+  renderHistory();
+  renderPad();
+  renderDisplay();
+  initBackgrounds();
+
+  // expose for console tinkering
+  window.calc = { state, evaluateExpression, format };
+})();
+</script>
+</body>
+</html>
