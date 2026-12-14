@@ -2,7 +2,7 @@
 
 A dependency-free calculator with a glassmorphism interface, scientific functions, live previews, persistent history, and a photo backdrop that changes to a random image every 10 seconds.
 
-![Advanced Calculator running over a rotating photo background](screenshot.png)
+![Advanced Calculator running over a rotating photo background](calculator-screenshot.png)
 
 ## Highlights
 
@@ -128,7 +128,7 @@ The crossfade is defined by the `.bg-img` transition in the stylesheet. To disab
 Calculator/
 ├── calculator.html   # Markup, styles, calculator logic, background rotation
 ├── assets/           # 54 background images
-├── screenshot.png    # Preview used in this README
+├── calculator-screenshot.png  # Preview used in this README
 ├── LICENSE           # MIT license
 └── README.md
 ```
